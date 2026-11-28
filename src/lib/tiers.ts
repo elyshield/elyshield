@@ -169,7 +169,6 @@ async function readBalance(address: string): Promise<bigint | null> {
     params: [{ to: ELYSHIELD_CONTRACT, data: SEL_BALANCE_OF + padAddress(address) }, 'latest'],
   });
 
-  let sawResponse = false;
   for (const rpc of ELYSIUM_RPCS) {
     try {
       const res = await fetch(rpc, {
@@ -179,8 +178,9 @@ async function readBalance(address: string): Promise<bigint | null> {
         signal: AbortSignal.timeout(6000),
       });
       if (!res.ok) continue;
-      sawResponse = true;
       const json = (await res.json()) as { result?: string; error?: unknown };
+      // An endpoint that answers with an error is a failed read, not a zero
+      // balance — keep trying rather than demoting the holder to Free.
       if (json.error || typeof json.result !== 'string') continue;
       if (json.result === '0x') return BigInt(0);
       return BigInt(json.result);
@@ -188,9 +188,7 @@ async function readBalance(address: string): Promise<bigint | null> {
       // A failing RPC is expected, not exceptional. Try the next one.
     }
   }
-  // An endpoint that answers but returns an error is still a failed read; do not
-  // treat it as "holds zero".
-  return sawResponse ? null : null;
+  return null;
 }
 
 /* ---- price (display only) ------------------------------------------------- */

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, KeyRound } from 'lucide-react';
 import type { Tier } from '@/lib/tiers';
-import { encryptionsLeft, formatBalance, formatTokens, nextTier, TIERS } from '@/lib/tiers';
+import { encryptionsLeft, formatBalance, formatTokens, nextTier } from '@/lib/tiers';
 
 /**
  * The account control: tier, wallet and the actions that belong to them.
