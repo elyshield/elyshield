@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, KeyRound } from 'lucide-react';
 import type { Tier } from '@/lib/tiers';
-import { encryptionsLeft } from '@/lib/tiers';
+import { encryptionsLeft, formatBalance, formatTokens, nextTier, TIERS } from '@/lib/tiers';
 
 /**
  * The account control: tier, wallet and the actions that belong to them.
@@ -164,10 +164,93 @@ function ShieldAvatar({
   );
 }
 
+/**
+ * Balance and distance to the next plan.
+ *
+ * Two reasons this is here rather than on a separate page. A tier badge with no
+ * explanation is indistinguishable from a hardcoded label — the user cannot tell
+ * whether they were measured or guessed at. And the threshold is only
+ * interesting as a target: "holds 4M of 10M" answers both "why am I Free" and
+ * "what would change it" in one line.
+ *
+ * The bar is a real proportion, not decoration: it is balance against the next
+ * plan's floor, clamped at both ends so an over-qualified wallet does not
+ * overflow and an unreadable balance does not draw a bar at all.
+ */
+function TierProgress({
+  tier,
+  balance,
+  usd,
+  balanceKnown,
+}: {
+  tier: Tier;
+  balance?: number;
+  usd?: number;
+  balanceKnown?: boolean;
+}) {
+  // The read failed. Say that, because "0 $ELSD" and "we could not check" are
+  // the same pixels otherwise, and only one of them is the user's fault.
+  if (balanceKnown === false) {
+    return (
+      <div className="border-t border-white/[0.06] px-3 py-2 text-[11.5px] leading-relaxed text-brand-gold/85">
+        Could not read your $ELSD balance — every RPC is down. You are on{' '}
+        <span className="font-semibold">{tier.name}</span> until it answers.
+      </div>
+    );
+  }
+
+  const held = balance ?? 0;
+  const up = nextTier(tier, held);
+  const floor = tier.minTokens;
+  const ceiling = up ? up.tier.minTokens : tier.minTokens || 1;
+  const span = Math.max(1, ceiling - floor);
+  const pct = Math.max(0, Math.min(1, up ? (held - floor) / span : 1));
+
+  return (
+    <div className="border-t border-white/[0.06] px-3 py-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-mono text-[12px] text-[#d5dae3]">
+          {formatBalance(held)} <span className="font-sans text-[10.5px] text-[#7a8494]">$ELSD</span>
+        </span>
+        {usd !== undefined && usd > 0 && (
+          // Under a cent rounds to 0.00 and reads as worthless; "<$0.01" is the
+          // honest version at this price.
+          <span className="text-[10.5px] tabular-nums text-[#7a8494]">
+            ≈ ${usd < 0.01 ? '<0.01' : usd.toFixed(2)}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-white/[0.07]">
+        <div
+          className="h-full rounded-full bg-brand-gold/75 transition-[width] duration-500"
+          style={{ width: `${pct * 100}%` }}
+        />
+      </div>
+
+      <div className="mt-1.5 text-[10.5px] leading-relaxed text-[#7a8494]">
+        {up ? (
+          <>
+            {formatTokens(up.needs)} more for{' '}
+            <span className="text-[#aab3c1]">{up.tier.name}</span>
+          </>
+        ) : (
+          // Top plan: say so rather than drawing a permanently full bar with no
+          // caption under it.
+          <span className="text-brand-gold/80">Top plan — every limit is off</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function AccountPill({
   tier,
   sourceLabel,
   address,
+  balance,
+  usd,
+  balanceKnown,
   onChangeKey,
 }: {
   tier: Tier;
@@ -175,6 +258,12 @@ export function AccountPill({
   sourceLabel: string;
   /** Present only for the wallet path; drives the identity mark. */
   address?: string;
+  /** Whole $ELSD held. Undefined for the key-file path, which holds nothing. */
+  balance?: number;
+  /** USD value of the holding, when a price was reachable. Display only. */
+  usd?: number;
+  /** False when the on-chain balance read failed. */
+  balanceKnown?: boolean;
   onChangeKey: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -319,6 +408,13 @@ export function AccountPill({
               ? `${Math.round(tier.maxFileBytes / (1024 * 1024))} MB per file`
               : 'no file size cap'}
           </div>
+
+          {/* The balance, and what stands between it and the next plan. This is
+              the answer to "why am I on Free" — without it the tier looks
+              arbitrary, because the threshold it was measured against is not on
+              screen anywhere else. Key-file sessions hold no tokens, so the row
+              is omitted rather than showing a misleading zero. */}
+          {isWallet && <TierProgress tier={tier} balance={balance} usd={usd} balanceKnown={balanceKnown} />}
 
           <div className="border-t border-white/[0.06] p-1.5">
             <button

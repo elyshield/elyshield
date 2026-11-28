@@ -33,7 +33,7 @@ export default function NotFound() {
       <Background />
       <BackgroundOrbit subtle />
       <div className="relative flex min-h-screen flex-col">
-        <header className="border-b border-white/[0.06] bg-[#020610]/70 backdrop-blur-xl">
+        <header className="border-b border-white/[0.06] bg-[#020610]/70 backdrop-blur-md">
           <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
             <Link href="/" aria-label="ElyShield home">
               <Logo />

@@ -779,7 +779,7 @@ export function Composer({
         if (f) onDropFile(f);
       }}
       className={cn(
-        'relative rounded-2xl border bg-[#04070f]/80 p-2 backdrop-blur-xl transition-colors',
+        'relative rounded-2xl border bg-[#04070f]/80 p-2 backdrop-blur-md transition-colors',
         dragging
           ? 'border-[var(--color-action)] bg-[var(--color-action-soft)]'
           : 'border-white/[0.08]',

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import { DepthField } from '@/components/depth-field';
+import { PageTransition } from '@/components/page-transition';
 import './globals.css';
 
 /**
@@ -147,7 +148,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           route cannot forget it.
         */}
         <DepthField />
-        {children}
+        <PageTransition>{children}</PageTransition>
       </body>
     </html>
   );

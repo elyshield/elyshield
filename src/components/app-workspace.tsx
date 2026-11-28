@@ -50,10 +50,13 @@ export function AppWorkspace({
   source,
   onReset,
   tier,
+  tierState,
 }: {
   source: { kind: 'wallet' | 'keyfile'; label: string; kp: ElyShieldKeyPair };
   onReset: () => void;
   tier: Tier;
+  /** Balance the tier was decided from, so the account panel can explain it. */
+  tierState?: { balance?: number; usd?: number; balanceKnown?: boolean };
 }) {
   const [file, setFile] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [mode, setMode] = useState<'wait' | 'encrypt' | 'decrypt'>('wait');
@@ -216,7 +219,7 @@ export function AppWorkspace({
     <>
       <Background />
       <div className="relative min-h-screen">
-        <header className="border-b border-white/[0.06] bg-[#020610]/70 backdrop-blur-xl">
+        <header className="border-b border-white/[0.06] bg-[#020610]/70 backdrop-blur-md">
           <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">
             <Link href="/" aria-label="ElyShield home"><Logo /></Link>
             {/* One control, not three chips. See account-pill.tsx for why the
@@ -225,6 +228,9 @@ export function AppWorkspace({
               tier={tier}
               sourceLabel={source.label}
               address={source.kind === 'wallet' ? source.label.split('· ')[1] : undefined}
+              balance={tierState?.balance}
+              usd={tierState?.usd}
+              balanceKnown={tierState?.balanceKnown}
               onChangeKey={onReset}
             />
           </div>

@@ -40,14 +40,18 @@ export function Background() {
         }}
       />
 
-      {/* One oblique light-leak, upper right. */}
+      {/* One oblique light-leak, upper right.
+          No `filter: blur()` here. This element is 62rem wide — roughly 1.1
+          million device pixels — and a blur filter that size is re-rendered as
+          the layer scrolls, which was the single most expensive thing on the
+          page. A gradient with softly-spaced stops produces the same falloff
+          for free, because the gradient is already smooth. */}
       <div
         className="absolute -right-[18%] -top-[26%] h-[46rem] w-[62rem] opacity-[0.5]"
         style={{
           background:
-            'radial-gradient(ellipse 60% 50% at 62% 42%, rgba(105,250,233,0.14), rgba(45,217,209,0.06) 42%, transparent 72%)',
+            'radial-gradient(ellipse 60% 50% at 62% 42%, rgba(105,250,233,0.14) 0%, rgba(105,250,233,0.09) 22%, rgba(45,217,209,0.05) 44%, rgba(45,217,209,0.02) 60%, transparent 78%)',
           transform: 'rotate(-16deg)',
-          filter: 'blur(8px)',
         }}
       />
 

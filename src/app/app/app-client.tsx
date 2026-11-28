@@ -13,7 +13,7 @@ import { ephemeralIdentity, unwrapKeyfile, wrapKeyfile, type ElyShieldKeyPair } 
 import { ARGON2ID_PARAMS_PROD } from '@/lib/elyshield/constants';
 import { KeyfileDialog } from '@/components/keyfile-dialog';
 import { useScreenTransition, SWAP_CSS } from '@/lib/use-screen-transition';
-import { fetchTier, formatDaily, TIER_BY_KEY, type Tier } from '@/lib/tiers';
+import { fetchTierState, formatDaily, TIER_BY_KEY, type Tier } from '@/lib/tiers';
 import { cn } from '@/lib/utils';
 
 type KeySource = { kind: 'wallet'; label: string; kp: ElyShieldKeyPair } | { kind: 'keyfile'; label: string; kp: ElyShieldKeyPair } | null;
@@ -33,11 +33,15 @@ export function AppClient() {
   // reads as moving into the app rather than a page replace.
   const screen = useScreenTransition(source ? 'workspace' : 'picker');
   const [tier, setTier] = useState<Tier>(TIER_BY_KEY.free);
+  // The balance the tier was decided from. Held here as well as the tier because
+  // the account panel explains the tier against it — a badge that says "Free"
+  // with no number behind it is indistinguishable from a hardcoded label.
+  const [tierState, setTierState] = useState<{ balance?: number; usd?: number; balanceKnown?: boolean }>({});
 
-  // No token gate: one plan for everyone, so the badge never claims a level that
-  // has to be verified against a balance.
-  // The plan is real now, so the badge names it and its cap instead of
-  // claiming there is no gate at all.
+  /**
+   * The badge names the plan and its daily cap. The gate is real now, so it says
+   * what it is rather than claiming there is no gate at all.
+   */
   const tierBadge = `${tier.name.toUpperCase()} · ${formatDaily(tier.encryptionsPerDay)}`;
 
   const pickWallet = async () => {
@@ -50,7 +54,11 @@ export function AppClient() {
     try {
       const kp = await deriveIdentity();
       setSource({ kind: 'wallet', label: `wallet · ${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`, kp });
-      setTier(await fetchTier(wallet.address));
+      // Resolve the plan from the on-chain balance, and keep the balance itself
+      // so the account panel can show what the plan was measured against.
+      const st = await fetchTierState(wallet.address);
+      setTier(st.tier);
+      setTierState({ balance: st.balance, usd: st.usd, balanceKnown: st.balanceKnown });
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -134,7 +142,7 @@ export function AppClient() {
       <BackgroundOrbit subtle />
       <div className="relative min-h-screen">
         {/* App header */}
-        <header className="border-b border-white/[0.06] bg-[#020610]/70 backdrop-blur-xl">
+        <header className="border-b border-white/[0.06] bg-[#020610]/70 backdrop-blur-md">
           <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
             <Link href="/" aria-label="ElyShield home"><Logo /></Link>
             <div className="flex items-center gap-3">
@@ -315,6 +323,7 @@ export function AppClient() {
             source={source}
             onReset={() => setSource(null)}
             tier={tier}
+            tierState={tierState}
           />
         </div>
       )}

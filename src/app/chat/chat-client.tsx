@@ -815,7 +815,7 @@ export function ChatClient() {
       <Background />
       <BackgroundOrbit subtle />
       <div className="relative flex h-svh flex-col">
-        <header className="border-b border-[var(--color-hairline)] bg-[#020610]/70 backdrop-blur-xl">
+        <header className="border-b border-[var(--color-hairline)] bg-[#020610]/70 backdrop-blur-md">
           {/* Wider than the conversation column on purpose: the header carries
               nav that the column does not, and at max-w-3xl five labels started
               crowding the logo. The transcript stays narrow; the chrome does

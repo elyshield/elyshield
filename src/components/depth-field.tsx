@@ -38,6 +38,8 @@ type Body = {
   alpha: number;
   drift: number;  // seconds for one full drift loop
   breathe: number | null; // seconds, null = static
+  /** False for the far tier: no drift keyframe is attached at all. */
+  animate: boolean;
 };
 
 /** Deterministic PRNG — same output on server and client. */
@@ -64,6 +66,7 @@ function buildBodies(): Body[] {
     alpha: [number, number],
     drift: [number, number],
     breatheChance: number,
+    animate = true,
   ) => {
     for (let i = 0; i < count; i++) {
       const d = depth[0] + hash(k++) * (depth[1] - depth[0]);
@@ -81,12 +84,19 @@ function buildBodies(): Body[] {
         alpha: alpha[0] + hash(k++) * (alpha[1] - alpha[0]),
         drift: drift[0] + hash(k++) * (drift[1] - drift[0]),
         breathe: hash(k++) < breatheChance ? 6 + hash(k++) * 12 : null,
+        animate,
       });
     }
   };
 
   // Far: tiny, faint, slow. These read as depth, not as objects.
-  band(58, [0.05, 0.3], [1.0, 2.2], [0.16, 0.34], [110, 170], 0.18);
+  //
+  // They carry no drift animation. A 1-2px body moving 0.5px over a minute is
+  // below the threshold where anyone sees it, but each one was still an
+  // animated layer painted every frame next to a scroll — the expensive half of
+  // "it feels heavy". Dropping their animation removes 52 of the 119 infinite
+  // animations on the page and costs nothing visible.
+  band(58, [0.05, 0.3], [1.0, 2.2], [0.16, 0.34], [110, 170], 0.18, false);
   // Mid: the bulk of the field.
   band(22, [0.4, 0.68], [2.0, 4.2], [0.3, 0.55], [70, 110], 0.35);
   // Near: few, large, bright, clearly lit. Twelve is enough that the eye can
@@ -168,7 +178,11 @@ export function DepthField() {
                 what lets both run; on one element the inline transform wins and
                 the keyframes are dead. */}
             <div
-              className="rounded-full motion-safe:animate-[as-drift_var(--drift)_ease-in-out_infinite]"
+              className={
+                b.animate
+                  ? 'rounded-full motion-safe:animate-[as-drift_var(--drift)_ease-in-out_infinite]'
+                  : 'rounded-full'
+              }
               style={
                 {
                   width: b.size,

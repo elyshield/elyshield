@@ -139,8 +139,46 @@
     color: #d4fffa;
   }
   html {
+    /* Anchor jumps glide instead of teleporting. Scoped to html on purpose:
+       `scroll-behavior: smooth` on a scrolling container also changes how the
+       browser restores scroll on navigation, which fights the view transition. */
     scroll-behavior: smooth;
     background: #020610;
+    /* Reserve the scrollbar so a route change from a short page to a long one
+       does not shift the layout sideways by ~15px mid-transition. */
+    scrollbar-gutter: stable;
+  }
+}
+
+/* ---- page transitions ---------------------------------------------------- */
+
+/*
+ * Route enter animation.
+ *
+ * `experimental.viewTransition` in next.config is a no-op on react-dom 19.2.4
+ * stable — the flag is accepted and printed by the build, but nothing calls
+ * document.startViewTransition. Verified by patching it and clicking a nav link.
+ * So the enter half runs here instead, driven by a component that remounts on
+ * pathname change.
+ *
+ * Opacity plus a 6px lift, 180ms. Long enough to read as movement, short enough
+ * that it never feels like loading. A straight fade alone looks like a flicker;
+ * a larger slide makes a long page look like it is running away.
+ */
+@keyframes as-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[as-page-enter_180ms_cubic-bezier\(0\.22\,1\,0\.36\,1\)_both\] {
+    animation: none !important;
   }
 }
 

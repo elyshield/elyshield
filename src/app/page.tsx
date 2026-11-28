@@ -35,7 +35,7 @@ const STANDARDS = [
  * describe each plan in its own words without dragging the runtime gate (and its
  * RPC reads) into the marketing bundle. The numbers must stay in step with that
  * file — Free is the un-tokened plan, the other three are decided by how much
- * $ELYSHIELD a wallet holds.
+ * $ELSD a wallet holds.
  */
 const TIERS = [
   {
@@ -49,30 +49,30 @@ const TIERS = [
   },
   {
     name: 'Holder',
-    req: '$20 in $ELYSHIELD',
+    req: '1M $ELSD',
     blurb: 'The everyday plan. Twenty-five envelopes a day, up to 100 MB each.',
     enc: '25 / 24h',
     size: '100 MB',
     badge: 'Token gate',
-    cta: 'Hold $ELYSHIELD',
+    cta: 'Hold $ELSD',
   },
   {
     name: 'Pro',
-    req: '$100 in $ELYSHIELD',
+    req: '10M $ELSD',
     blurb: 'For heavy use: gigabyte files and hundreds of envelopes a day.',
     enc: '250 / 24h',
     size: '1 GB',
     badge: 'Token gate',
-    cta: 'Hold $ELYSHIELD',
+    cta: 'Hold $ELSD',
   },
   {
     name: 'Whale',
-    req: '$1,000 in $ELYSHIELD',
+    req: '50M $ELSD',
     blurb: 'No daily cap and no size cap. Built for desks and archives.',
     enc: 'Unlimited',
     size: 'No cap',
     badge: 'Token gate',
-    cta: 'Hold $ELYSHIELD',
+    cta: 'Hold $ELSD',
   },
 ];
 
@@ -192,7 +192,11 @@ function Hero() {
 
         <HeroItem delay={0.5}>
           <div className="mt-12 flex flex-wrap items-center justify-center gap-x-7 gap-y-3">
-            {['FIPS 203 + 204', 'no account, no upload', 'runs on your machine'].map((t) => (
+            {/* The middle chip used to read "no account, no upload". Dropped on
+                request — the two claims it made are already carried by the
+                headline and the copy above it, and three chips in a row was one
+                more than the row needed. */}
+            {['FIPS 203 + 204', 'runs on your machine'].map((t) => (
               <span key={t} className="inline-flex items-center gap-2 text-[12.5px] text-[#8a93a3]">
                 <span className="h-1 w-1 rounded-full bg-[var(--color-verified)]" />
                 {t}
@@ -382,7 +386,7 @@ function Tiers() {
       id="limits"
       eyebrow="Limits"
       title={<>Four plans.<br className="hidden sm:block" /> Free without a token, the rest by holding it.</>}
-      subtitle="Sealing is never sold per file. Free covers a few envelopes a day with no account at all; holding $ELYSHIELD raises the daily cap and the file size, and nothing else changes — same crypto, same envelope, same six MCP tools on every plan."
+      subtitle="Sealing is never sold per file. Free covers a few envelopes a day with no account at all; holding $ELSD raises the daily cap and the file size, and nothing else changes — same crypto, same envelope, same six MCP tools on every plan."
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {TIERS.map((t, i) => (

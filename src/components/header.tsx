@@ -72,7 +72,7 @@ export function Header() {
   const { wallet, error, mounted, connect, disconnect } = useWallet();
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#020610]/80 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#020610]/80 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link href="/" aria-label="ElyShield home" className="flex items-center gap-2">
           <Logo />

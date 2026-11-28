@@ -51,7 +51,7 @@ export function MessageComposer() {
     <>
       <Background />
       <div className="relative min-h-screen">
-        <header className="border-b border-white/[0.06] bg-[#020610]/70 backdrop-blur-xl">
+        <header className="border-b border-white/[0.06] bg-[#020610]/70 backdrop-blur-md">
           <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">
             <Link href="/" aria-label="ElyShield home"><Logo /></Link>
             <Link href="/" className="inline-flex items-center gap-1.5 text-[13px] text-[#9aa3b2] hover:text-white">
