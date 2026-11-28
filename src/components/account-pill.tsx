@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, KeyRound } from 'lucide-react';
 import type { Tier } from '@/lib/tiers';
-import { encryptionsLeft, formatBalance, formatTokens, nextTier } from '@/lib/tiers';
+import { encryptionsLeft, formatBalance, formatUsd, nextTier, type PriceSource } from '@/lib/tiers';
 
 /**
  * The account control: tier, wallet and the actions that belong to them.
@@ -165,27 +165,29 @@ function ShieldAvatar({
 }
 
 /**
- * Balance and distance to the next plan.
+ * Balance, its USD value, and the distance to the next plan.
  *
  * Two reasons this is here rather than on a separate page. A tier badge with no
  * explanation is indistinguishable from a hardcoded label — the user cannot tell
  * whether they were measured or guessed at. And the threshold is only
- * interesting as a target: "holds 4M of 10M" answers both "why am I Free" and
- * "what would change it" in one line.
+ * interesting as a target: "$12 of $20" answers both "why am I Free" and "what
+ * would change it" in one line.
  *
- * The bar is a real proportion, not decoration: it is balance against the next
- * plan's floor, clamped at both ends so an over-qualified wallet does not
+ * The bar is a real proportion, not decoration: it is value held against the
+ * next plan's floor, clamped at both ends so an over-qualified wallet does not
  * overflow and an unreadable balance does not draw a bar at all.
  */
 function TierProgress({
   tier,
   balance,
   usd,
+  priceSource,
   balanceKnown,
 }: {
   tier: Tier;
   balance?: number;
   usd?: number;
+  priceSource?: PriceSource;
   balanceKnown?: boolean;
 }) {
   // The read failed. Say that, because "0 $ELSD" and "we could not check" are
@@ -200,25 +202,20 @@ function TierProgress({
   }
 
   const held = balance ?? 0;
-  const up = nextTier(tier, held);
-  const floor = tier.minTokens;
-  const ceiling = up ? up.tier.minTokens : tier.minTokens || 1;
-  const span = Math.max(1, ceiling - floor);
-  const pct = Math.max(0, Math.min(1, up ? (held - floor) / span : 1));
+  const value = usd ?? 0;
+  const up = nextTier(tier, value);
+  const floor = tier.minUsd;
+  const ceiling = up ? up.tier.minUsd : tier.minUsd || 1;
+  const span = Math.max(0.01, ceiling - floor);
+  const pct = Math.max(0, Math.min(1, up ? (value - floor) / span : 1));
 
   return (
     <div className="border-t border-white/[0.06] px-3 py-2.5">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="font-mono text-[12px] text-[#d5dae3]">
-          {formatBalance(held)} <span className="font-sans text-[10.5px] text-[#7a8494]">$ELSD</span>
+        <span className="font-mono text-[13px] text-[#d5dae3]">{formatUsd(value)}</span>
+        <span className="text-[10.5px] tabular-nums text-[#7a8494]">
+          {formatBalance(held)} $ELSD
         </span>
-        {usd !== undefined && usd > 0 && (
-          // Under a cent rounds to 0.00 and reads as worthless; "<$0.01" is the
-          // honest version at this price.
-          <span className="text-[10.5px] tabular-nums text-[#7a8494]">
-            ≈ ${usd < 0.01 ? '<0.01' : usd.toFixed(2)}
-          </span>
-        )}
       </div>
 
       <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-white/[0.07]">
@@ -228,17 +225,23 @@ function TierProgress({
         />
       </div>
 
-      <div className="mt-1.5 text-[10.5px] leading-relaxed text-[#7a8494]">
-        {up ? (
-          <>
-            {formatTokens(up.needs)} more for{' '}
-            <span className="text-[#aab3c1]">{up.tier.name}</span>
-          </>
-        ) : (
-          // Top plan: say so rather than drawing a permanently full bar with no
-          // caption under it.
-          <span className="text-brand-gold/80">Top plan — every limit is off</span>
-        )}
+      <div className="mt-1.5 flex items-baseline justify-between gap-2 text-[10.5px] leading-relaxed text-[#7a8494]">
+        <span>
+          {up ? (
+            <>
+              {formatUsd(up.needsUsd)} more for{' '}
+              <span className="text-[#aab3c1]">{up.tier.name}</span>
+            </>
+          ) : (
+            // Top plan: say so rather than drawing a permanently full bar with no
+            // caption under it.
+            <span className="text-brand-gold/80">Top plan — every limit is off</span>
+          )}
+        </span>
+        {/* A cached price is not the current price. Saying which is which is the
+            difference between a number and a claim. */}
+        {priceSource === 'cached' && <span className="flex-none text-[#6b7280]" title="Last known price">cached</span>}
+        {priceSource === 'fallback' && <span className="flex-none text-[#6b7280]" title="Configured fallback price">est.</span>}
       </div>
     </div>
   );
@@ -250,6 +253,7 @@ export function AccountPill({
   address,
   balance,
   usd,
+  priceSource,
   balanceKnown,
   onChangeKey,
 }: {
@@ -260,8 +264,10 @@ export function AccountPill({
   address?: string;
   /** Whole $ELSD held. Undefined for the key-file path, which holds nothing. */
   balance?: number;
-  /** USD value of the holding, when a price was reachable. Display only. */
+  /** USD value of the holding. */
   usd?: number;
+  /** Where that USD figure came from. */
+  priceSource?: PriceSource;
   /** False when the on-chain balance read failed. */
   balanceKnown?: boolean;
   onChangeKey: () => void;
@@ -414,7 +420,15 @@ export function AccountPill({
               arbitrary, because the threshold it was measured against is not on
               screen anywhere else. Key-file sessions hold no tokens, so the row
               is omitted rather than showing a misleading zero. */}
-          {isWallet && <TierProgress tier={tier} balance={balance} usd={usd} balanceKnown={balanceKnown} />}
+          {isWallet && (
+            <TierProgress
+              tier={tier}
+              balance={balance}
+              usd={usd}
+              priceSource={priceSource}
+              balanceKnown={balanceKnown}
+            />
+          )}
 
           <div className="border-t border-white/[0.06] p-1.5">
             <button

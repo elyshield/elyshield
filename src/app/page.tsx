@@ -49,7 +49,7 @@ const TIERS = [
   },
   {
     name: 'Holder',
-    req: '1M $ELSD',
+    req: '$20 in $ELSD',
     blurb: 'The everyday plan. Twenty-five envelopes a day, up to 100 MB each.',
     enc: '25 / 24h',
     size: '100 MB',
@@ -58,7 +58,7 @@ const TIERS = [
   },
   {
     name: 'Pro',
-    req: '10M $ELSD',
+    req: '$50 in $ELSD',
     blurb: 'For heavy use: gigabyte files and hundreds of envelopes a day.',
     enc: '250 / 24h',
     size: '1 GB',
@@ -67,7 +67,7 @@ const TIERS = [
   },
   {
     name: 'Whale',
-    req: '50M $ELSD',
+    req: '$100 in $ELSD',
     blurb: 'No daily cap and no size cap. Built for desks and archives.',
     enc: 'Unlimited',
     size: 'No cap',

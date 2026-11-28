@@ -28,6 +28,7 @@ import {
   incrementEncryptionsUsed,
   tierLabel,
   type Tier,
+  type PriceSource,
 } from '@/lib/tiers';
 
 const MB = 1024 * 1024;
@@ -56,7 +57,7 @@ export function AppWorkspace({
   onReset: () => void;
   tier: Tier;
   /** Balance the tier was decided from, so the account panel can explain it. */
-  tierState?: { balance?: number; usd?: number; balanceKnown?: boolean };
+  tierState?: { balance?: number; usd?: number; priceSource?: PriceSource; balanceKnown?: boolean };
 }) {
   const [file, setFile] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [mode, setMode] = useState<'wait' | 'encrypt' | 'decrypt'>('wait');
@@ -230,6 +231,7 @@ export function AppWorkspace({
               address={source.kind === 'wallet' ? source.label.split('· ')[1] : undefined}
               balance={tierState?.balance}
               usd={tierState?.usd}
+              priceSource={tierState?.priceSource}
               balanceKnown={tierState?.balanceKnown}
               onChangeKey={onReset}
             />

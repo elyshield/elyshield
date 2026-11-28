@@ -13,7 +13,7 @@ import { ephemeralIdentity, unwrapKeyfile, wrapKeyfile, type ElyShieldKeyPair } 
 import { ARGON2ID_PARAMS_PROD } from '@/lib/elyshield/constants';
 import { KeyfileDialog } from '@/components/keyfile-dialog';
 import { useScreenTransition, SWAP_CSS } from '@/lib/use-screen-transition';
-import { fetchTierState, formatDaily, TIER_BY_KEY, type Tier } from '@/lib/tiers';
+import { fetchTierState, formatDaily, TIER_BY_KEY, type Tier, type PriceSource } from '@/lib/tiers';
 import { cn } from '@/lib/utils';
 
 type KeySource = { kind: 'wallet'; label: string; kp: ElyShieldKeyPair } | { kind: 'keyfile'; label: string; kp: ElyShieldKeyPair } | null;
@@ -36,7 +36,12 @@ export function AppClient() {
   // The balance the tier was decided from. Held here as well as the tier because
   // the account panel explains the tier against it — a badge that says "Free"
   // with no number behind it is indistinguishable from a hardcoded label.
-  const [tierState, setTierState] = useState<{ balance?: number; usd?: number; balanceKnown?: boolean }>({});
+  const [tierState, setTierState] = useState<{
+    balance?: number;
+    usd?: number;
+    priceSource?: PriceSource;
+    balanceKnown?: boolean;
+  }>({});
 
   /**
    * The badge names the plan and its daily cap. The gate is real now, so it says
@@ -58,7 +63,12 @@ export function AppClient() {
       // so the account panel can show what the plan was measured against.
       const st = await fetchTierState(wallet.address);
       setTier(st.tier);
-      setTierState({ balance: st.balance, usd: st.usd, balanceKnown: st.balanceKnown });
+      setTierState({
+        balance: st.balance,
+        usd: st.usd,
+        priceSource: st.priceSource,
+        balanceKnown: st.balanceKnown,
+      });
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {

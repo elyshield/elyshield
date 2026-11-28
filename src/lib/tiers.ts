@@ -3,30 +3,29 @@
 /**
  * Plan entitlements: what the connected wallet is entitled to.
  *
- * Four plans, decided by how much $ELSD the wallet holds.
+ * Four plans, decided by the USD value of the $ELSD the wallet holds.
  *
  *   balance  Elysium RPC, eth_call balanceOf(address) against the token
  *            contract. This is the part that cannot be faked: it is a read of
  *            the chain, and holding the tokens is the only way to move it.
+ *   price    USD per token, used to convert that holding into the dollar figure
+ *            the thresholds are expressed in.
  *
- * Why the thresholds are token counts and not dollars. The first pass expressed
- * each plan as a USD value and multiplied by a spot price. That breaks twice:
- * the price feed is a third party that can be down, and at the current price a
- * "$1,000" plan would require 14.5% of the entire supply — a plan nobody can
- * ever reach. A token count is a fixed, checkable property of the chain, it
- * motivates the same behaviour (hold $ELSD), and it does not silently change
- * meaning when the price moves. The USD figure is still shown in the app, but
- * only as context next to the balance, never as the gate.
+ * The price is cached twice on purpose. In memory for the session, and in
+ * localStorage across sessions and reloads. The reason is that a holder must not
+ * be demoted to Free because a third-party price feed blinked: the balance is
+ * the fact, and the price is a unit conversion. So the resolution order is
  *
- * Everything degrades rather than hard-failing. A gate that locks paying
- * holders out because a third party is briefly down is worse than a gate that
- * is briefly generous, so:
+ *   live feed            → use it, and persist it
+ *   memory cache (60s)   → use it
+ *   persisted cache      → use it, however old, and say so
+ *   environment fallback → use NEXT_PUBLIC_ELYSHIELD_USD_FALLBACK
+ *   nothing at all       → Free, and the UI says the read failed
  *
- *   balance readable   → plan from balance
- *   balance unreadable → Free, and the UI says the read failed
- *
- * With no contract configured every wallet reads as Free. That is the correct
- * default: claiming otherwise would grant paid limits for free.
+ * The persisted price is deliberately allowed to be stale rather than absent.
+ * An old price mis-prices the plan by however much the token moved; a missing
+ * one locks every paying holder out of the app. The first is recoverable, the
+ * second is the kind of outage that gets a product uninstalled.
  *
  * This is a soft gate — it shapes the interface and the counters in the
  * browser. It is not a security boundary and is not meant to be one; nothing
@@ -41,8 +40,8 @@ export type TierKey = 'free' | 'holder' | 'pro' | 'whale';
 export type Tier = {
   key: TierKey;
   name: string;
-  /** Minimum $ELSD held, in whole tokens. */
-  minTokens: number;
+  /** Minimum USD value of held $ELSD. */
+  minUsd: number;
   /** Daily envelopes. Infinity means unlimited. */
   encryptionsPerDay: number;
   /** Largest file accepted. Infinity means no plan cap. */
@@ -51,22 +50,11 @@ export type Tier = {
   blurb: string;
 };
 
-/**
- * Thresholds as a fraction of the 1,000,000,000 supply, so a plan means what it
- * says against the token itself rather than against a price that moves.
- *   0.1%  → 1,000,000    1%  → 10,000,000     5% → 50,000,000
- *
- * A decade apart, so each step up is a different order of commitment rather than
- * a rounding difference. The first pass used 100K for the entry plan, which at
- * the token's current price is under a dollar — a gate nobody notices is not a
- * gate. These are set from the supply, so they hold their meaning if the price
- * moves by 100x in either direction.
- */
 export const TIERS: Tier[] = [
   {
     key: 'free',
     name: 'Free',
-    minTokens: 0,
+    minUsd: 0,
     encryptionsPerDay: 3,
     maxFileBytes: 25 * MB,
     blurb: 'No token needed. Seal a few files a day to try it.',
@@ -74,15 +62,15 @@ export const TIERS: Tier[] = [
   {
     key: 'holder',
     name: 'Holder',
-    minTokens: 1_000_000,
+    minUsd: 20,
     encryptionsPerDay: 25,
     maxFileBytes: 100 * MB,
-    blurb: 'For holding $ELSD. The day-to-day plan.',
+    blurb: 'For $20 in $ELSD. The day-to-day plan.',
   },
   {
     key: 'pro',
     name: 'Pro',
-    minTokens: 10_000_000,
+    minUsd: 50,
     encryptionsPerDay: 250,
     maxFileBytes: GB,
     blurb: 'Heavy use: larger files, hundreds of envelopes a day.',
@@ -90,7 +78,7 @@ export const TIERS: Tier[] = [
   {
     key: 'whale',
     name: 'Whale',
-    minTokens: 50_000_000,
+    minUsd: 100,
     encryptionsPerDay: Infinity,
     maxFileBytes: Infinity,
     blurb: 'No daily cap and no size cap. For desks and archives.',
@@ -140,8 +128,18 @@ export const ELYSIUM_CHAIN_ID = 99901;
 
 const TOKEN_DECIMALS = 18;
 
+/** In-memory freshness for a price. Cheap to refresh, so keep it short. */
 const PRICE_CACHE_MS = 60_000;
 const BALANCE_CACHE_MS = 30_000;
+
+/**
+ * How long a persisted price may be reused.
+ *
+ * A week. Long enough that a weekend of DexScreener being down does not lock
+ * holders out; short enough that a dead project cannot coast on a months-old
+ * number forever.
+ */
+const PRICE_PERSIST_MAX_MS = 7 * 24 * 60 * 60_000;
 
 /* ---- on-chain balance ----------------------------------------------------- */
 
@@ -191,21 +189,19 @@ async function readBalance(address: string): Promise<bigint | null> {
   return null;
 }
 
-/* ---- price (display only) ------------------------------------------------- */
+/* ---- price ---------------------------------------------------------------- */
 
 /**
- * USD per $ELSD, used only to annotate the balance.
+ * USD per $ELSD.
  *
- * Deliberately not part of the gate — see the note at the top of this file. Two
- * sources because the chain's own market API was unreachable when this shipped:
- * DexScreener first (it indexes the Elysium Uniswap v4 pool), the chain market
- * API as the fallback that was the original intent. A null here costs nothing
- * but the "≈ $" line in the account panel.
+ * Two sources because the chain's own market API was unreachable when this
+ * shipped: DexScreener first (it indexes the Elysium Uniswap v4 pool), then the
+ * chain market endpoint. The deepest pool wins, because the thin one can be a
+ * rounding artefact.
  */
-async function readPriceUsd(): Promise<number | null> {
+async function fetchLivePrice(): Promise<number | null> {
   if (!ELYSHIELD_CONTRACT) return null;
 
-  // 1. DexScreener — CORS `*`, indexes chainId "elysium".
   try {
     const res = await fetch(
       `https://api.dexscreener.com/latest/dex/tokens/${ELYSHIELD_CONTRACT}`,
@@ -216,16 +212,16 @@ async function readPriceUsd(): Promise<number | null> {
         pairs?: Array<{ chainId?: string; priceUsd?: string; liquidity?: { usd?: number } }>;
       };
       const pairs = (json.pairs ?? []).filter((p) => p.chainId === 'elysium');
-      // Deepest pool wins: the thin one can be a rounding artefact.
       pairs.sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
-      const n = Number(pairs[0]?.priceUsd);
-      if (Number.isFinite(n) && n > 0) return n;
+      for (const p of pairs) {
+        const n = Number(p.priceUsd);
+        if (Number.isFinite(n) && n > 0) return n;
+      }
     }
   } catch {
     /* fall through to the chain API */
   }
 
-  // 2. The chain's own market endpoint.
   try {
     const res = await fetch(
       `https://api.elysiumchain.tech/market/price?address=${ELYSHIELD_CONTRACT}`,
@@ -240,6 +236,44 @@ async function readPriceUsd(): Promise<number | null> {
   }
 }
 
+/* ---- persisted price ------------------------------------------------------ */
+
+const LS_PRICE = 'elyshield:elsd-price';
+
+type StoredPrice = { usd: number; at: number };
+
+/**
+ * Last known good price, kept across reloads.
+ *
+ * Deliberately not namespaced by wallet: a price is a property of the token, not
+ * of who is asking, so one visitor's fetch warms the cache for the next.
+ */
+function readStoredPrice(): StoredPrice | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(LS_PRICE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredPrice>;
+    const usd = Number(parsed?.usd);
+    const at = Number(parsed?.at);
+    if (!Number.isFinite(usd) || usd <= 0) return null;
+    if (!Number.isFinite(at) || at <= 0) return null;
+    if (Date.now() - at > PRICE_PERSIST_MAX_MS) return null;
+    return { usd, at };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredPrice(usd: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LS_PRICE, JSON.stringify({ usd, at: Date.now() } satisfies StoredPrice));
+  } catch {
+    /* storage disabled — the memory cache still covers this session */
+  }
+}
+
 /* ---- caches --------------------------------------------------------------- */
 
 type Cache<T> = { at: number; value: T };
@@ -250,6 +284,38 @@ let balanceCacheFor = '';
 
 function fresh<T>(c: Cache<T> | null, maxAge: number): boolean {
   return !!c && Date.now() - c.at < maxAge;
+}
+
+export type PriceSource = 'live' | 'cached' | 'fallback' | 'none';
+
+/**
+ * Resolve a price, preferring live and degrading through the caches.
+ *
+ * Returns the value and where it came from, so the UI can be honest about it
+ * rather than presenting a week-old number as current.
+ */
+export async function resolvePrice(): Promise<{ usd: number | null; source: PriceSource }> {
+  if (fresh(priceCache, PRICE_CACHE_MS)) {
+    const v = priceCache?.value ?? null;
+    return { usd: v, source: v !== null ? 'live' : 'none' };
+  }
+
+  const live = await fetchLivePrice();
+  priceCache = { at: Date.now(), value: live };
+  if (live !== null) {
+    writeStoredPrice(live);
+    return { usd: live, source: 'live' };
+  }
+
+  const stored = readStoredPrice();
+  if (stored) return { usd: stored.usd, source: 'cached' };
+
+  const envFallback = Number(process.env.NEXT_PUBLIC_ELYSHIELD_USD_FALLBACK ?? '0');
+  if (Number.isFinite(envFallback) && envFallback > 0) {
+    return { usd: envFallback, source: 'fallback' };
+  }
+
+  return { usd: null, source: 'none' };
 }
 
 /* ---- public API ----------------------------------------------------------- */
@@ -267,29 +333,29 @@ export function isTestUnlimited(address?: string | null): boolean {
   return !!address && TEST_UNLIMITED.has(address.toLowerCase());
 }
 
-/** Map a token holding to a plan. Thresholds ascend, so take the highest match. */
-export function tierFromTokens(tokens: number): Tier {
-  if (!Number.isFinite(tokens) || tokens <= 0) return TIER_BY_KEY.free;
-  const found = [...TIERS].reverse().find((t) => tokens >= t.minTokens);
+/** Map a USD holding to a plan. Thresholds ascend, so take the highest match. */
+export function tierFromUsd(usd: number): Tier {
+  if (!Number.isFinite(usd) || usd <= 0) return TIER_BY_KEY.free;
+  const found = [...TIERS].reverse().find((t) => usd >= t.minUsd);
   return found ?? TIER_BY_KEY.free;
 }
 
-/** The next plan up, and how many more tokens it needs. Null at the top. */
-export function nextTier(tier: Tier, tokens: number): { tier: Tier; needs: number } | null {
+/** The next plan up, and how many dollars more it needs. Null at the top. */
+export function nextTier(tier: Tier, usd: number): { tier: Tier; needsUsd: number } | null {
   const i = TIERS.findIndex((t) => t.key === tier.key);
   const next = TIERS[i + 1];
   if (!next) return null;
-  return { tier: next, needs: Math.max(0, next.minTokens - tokens) };
+  return { tier: next, needsUsd: Math.max(0, next.minUsd - usd) };
 }
 
 export type TierState = {
   tier: Tier;
   /** Whole tokens held; 0 when unknown. */
   balance: number;
-  /** USD value of that holding; 0 when unknown. Display only. */
+  /** USD value of that holding; 0 when unknown. */
   usd: number;
-  /** Whether the USD figure came from a live feed or is unavailable. */
-  priceSource: 'live' | 'none';
+  /** Where the USD figure came from, so the UI can be honest about it. */
+  priceSource: PriceSource;
   /** False when the balance read failed — the plan is then only a floor. */
   balanceKnown: boolean;
 };
@@ -308,31 +374,38 @@ export async function fetchTierState(address?: string | null): Promise<TierState
     return { tier: TIER_BY_KEY.whale, balance: 0, usd: 0, priceSource: 'none', balanceKnown: true };
   }
 
-  // Balance drives the plan, so it is read unconditionally; the price only
-  // annotates it and can fail without changing the outcome.
-  if (!fresh(balanceCache, BALANCE_CACHE_MS) || balanceCacheFor !== address) {
-    balanceCache = { at: Date.now(), value: await readBalance(address) };
-    balanceCacheFor = address;
-  }
-  if (!fresh(priceCache, PRICE_CACHE_MS)) {
-    priceCache = { at: Date.now(), value: await readPriceUsd() };
-  }
+  // Balance and price are independent reads; run them together.
+  const [, price] = await Promise.all([
+    (async () => {
+      if (!fresh(balanceCache, BALANCE_CACHE_MS) || balanceCacheFor !== address) {
+        balanceCache = { at: Date.now(), value: await readBalance(address) };
+        balanceCacheFor = address;
+      }
+    })(),
+    resolvePrice(),
+  ]);
 
   const raw = balanceCache?.value ?? null;
   if (raw === null) {
     // Balance unreadable: stay on Free and say so, rather than pretend.
-    return { ...none, balanceKnown: false };
+    return { ...none, priceSource: price.source, balanceKnown: false };
   }
 
   const balance = Number(raw) / 10 ** TOKEN_DECIMALS;
-  const price = priceCache?.value ?? null;
-  const usd = price !== null ? balance * price : 0;
 
+  if (price.usd === null) {
+    // Held tokens but no price anywhere, not even a stored one: there is no way
+    // to place them in a plan, so Free with the balance still shown. Silent
+    // promotion would be worse.
+    return { tier: ACTIVE_TIER, balance, usd: 0, priceSource: 'none', balanceKnown: true };
+  }
+
+  const usd = balance * price.usd;
   return {
-    tier: tierFromTokens(balance),
+    tier: tierFromUsd(usd),
     balance,
     usd,
-    priceSource: price !== null ? 'live' : 'none',
+    priceSource: price.source,
     balanceKnown: true,
   };
 }
@@ -362,18 +435,6 @@ export function formatDaily(perDay: number): string {
 }
 
 /**
- * Compact token count for the requirement line: 100,000 → "100K",
- * 10,000,000 → "10M". Reads better than eight digits at 13px.
- */
-export function formatTokens(n: number): string {
-  if (!Number.isFinite(n)) return '∞';
-  if (n >= 1_000_000_000) return `${+(n / 1_000_000_000).toFixed(2)}B`;
-  if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `${+(n / 1_000).toFixed(0)}K`;
-  return String(Math.round(n));
-}
-
-/**
  * A held balance, at the precision the number actually deserves.
  *
  * A wallet holding 21,392,501.62 tokens should not render as "21,392,502" and
@@ -384,6 +445,20 @@ export function formatBalance(n: number): string {
   if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1_000) return `${+(n / 1_000).toFixed(2)}K`;
   return String(+n.toFixed(4));
+}
+
+/**
+ * A dollar amount at the scale it is actually useful.
+ *
+ * Sub-cent holdings at this token's price would round to "$0.00" and read as
+ * worthless, so they get the honest "<$0.01" instead of a false zero.
+ */
+export function formatUsd(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '$0';
+  if (n < 0.01) return '<$0.01';
+  if (n < 1) return `$${n.toFixed(2)}`;
+  if (n < 1_000) return `$${n.toFixed(2)}`;
+  return `$${Math.round(n).toLocaleString('en-US')}`;
 }
 
 /* ---- daily counter (localStorage, resets 00:00 UTC) ----------------------- */
