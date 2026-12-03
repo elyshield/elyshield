@@ -138,28 +138,21 @@ try {
 }
 
 console.log('\n=== 6. the packed tarball installs and runs ===');
-// Publishing is irreversible for a version number, so the thing that gets
-// uploaded is installed and exercised here rather than trusted from `dist`.
+// Same script `npm test` runs, so a publish cannot pass a check the tests would
+// have failed, and there is one definition of "the tarball works" instead of two
+// that drift. Publishing burns a version number permanently, so the thing that
+// actually gets uploaded is installed into a clean directory and started — not
+// trusted from `dist`.
 try {
-  const tgz = execSync('npm pack --json', { cwd: pkgDir, stdio: 'pipe' }).toString();
-  const file = JSON.parse(tgz)[0].filename;
-  const stage = '/tmp/elyshield-pack-check';
-  execSync(`rm -rf ${stage} && mkdir -p ${stage} && cd ${stage} && npm init -y >/dev/null 2>&1`, { shell: '/bin/bash', stdio: 'pipe' });
-  execSync(`cd ${stage} && npm install ${join(pkgDir, file)} --no-audit --no-fund`, { shell: '/bin/bash', stdio: 'pipe' });
-  const out = execSync(
-    `printf '%s\\n' ` +
-    `'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"packed","version":"1"}}}' ` +
-    `'{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' ` +
-    `| timeout 30 node ${stage}/node_modules/elyshield-mcp/dist/server.js`,
-    { shell: '/bin/bash', stdio: 'pipe' },
-  ).toString();
-  const listed = out.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } })
-    .find((l) => l?.id === 2)?.result?.tools ?? [];
-  if (listed.length !== list.length) fail(`the packed tarball advertises ${listed.length} tools, the source build ${list.length}.`);
-  ok(`packed tarball installs and advertises ${listed.length} tools`);
-  execSync(`rm -f ${join(pkgDir, file)}`, { stdio: 'pipe' });
+  const out = execSync(`node ${join(root, 'scripts', 'packed-tarball-check.mjs')}`, {
+    cwd: root,
+    stdio: 'pipe',
+  }).toString();
+  const passed = out.split('\n').filter((l) => l.startsWith('PASS')).length;
+  ok(`packed tarball check passed (${passed} assertions)`);
 } catch (e) {
-  fail(`the packed tarball did not run:\n${e.message}`);
+  const detail = (e.stdout?.toString() ?? '') + (e.stderr?.toString() ?? '');
+  fail(`the packed tarball did not run:\n${detail.split('\n').filter((l) => l.startsWith('FAIL') || l.trim()).slice(-6).join('\n    ')}`);
 }
 
 console.log('\n=== 7. tarball contents ===');
