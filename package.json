@@ -1,6 +1,6 @@
 {
   "name": "elyshield",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "ElyShield \u2014 post-quantum security infrastructure. Web app + MCP server (ML-KEM-768 + X25519, ML-DSA-65).",
   "license": "MIT",
@@ -17,10 +17,12 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm run build",
     "mcp:build": "npm --prefix packages/core run build && npm --prefix packages/mcp run build",
+    "mcp:contract": "node scripts/mcp-contract-test.mjs",
+    "mcp:e2e": "node scripts/mcp-tools-e2e.mjs",
     "mcp:interop": "node scripts/interop-test.mjs",
     "mcp:recipient": "node scripts/recipient-e2e.mjs",
     "wallet:e2e": "node scripts/wallet-e2e.mjs",
-    "test": "npm run check && npm run mcp:interop && npm run mcp:recipient && npm run wallet:e2e",
+    "test": "npm run check && npm run mcp:contract && npm run mcp:e2e && npm run mcp:interop && npm run mcp:recipient && npm run wallet:e2e",
     "mcp:publish": "node scripts/publish-mcp.mjs"
   },
   "dependencies": {

@@ -9,6 +9,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { tools } from './tools.js';
 import { ElyShieldError } from '@elyshield/core';
+import { ZodError } from 'zod';
 
 /**
  * Read the version from package.json rather than repeating it here.
@@ -35,6 +36,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     name: t.name,
     description: t.description,
     inputSchema: t.inputSchema,
+    // Annotations are what lets a host auto-approve a read-only tool and prompt on
+    // a destructive one. Dropping them here made every call look equally risky.
+    annotations: t.annotations,
   })),
 }));
 
@@ -67,6 +71,16 @@ function toMcpError(err: unknown): McpError {
     return new McpError(ErrorCode.InvalidParams, `${err.code}: ${err.message}`);
   }
 
+  // A schema violation is always the caller's to fix. Zod reports it as one
+  // message with every path, which is far more useful to an agent than the
+  // generic text it produces when stringified.
+  if (err instanceof ZodError) {
+    const detail = err.issues
+      .map((i) => `${i.path.length > 0 ? i.path.join('.') : 'arguments'}: ${i.message}`)
+      .join('; ');
+    return new McpError(ErrorCode.InvalidParams, detail);
+  }
+
   const message = err instanceof Error ? err.message : String(err);
 
   // TypeErrors from zlib/TextDecoder on bad base64 are input faults, not bugs.
@@ -92,5 +106,23 @@ async function shutdown() {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-const transport = new StdioServerTransport();
+/**
+ * Raise the stdio read buffer above the SDK's 10MB default.
+ *
+ * The SDK's ReadBuffer throws once one JSON-RPC line exceeds the limit, and the
+ * transport reacts by closing itself. With `onerror` left unset that produced a
+ * process which exited with code 0 and printed nothing — the caller saw a silent
+ * hang and the host log stayed empty. Headroom here means an oversized request
+ * reaches our own size check and comes back as a proper InvalidParams error
+ * instead of killing the server; anything larger still ends the transport, which
+ * now says so on stderr because stdout is the protocol channel.
+ */
+const STDIO_MAX_BUFFER = 64 * 1024 * 1024;
+
+const transport = new StdioServerTransport(process.stdin, process.stdout, {
+  maxBufferSize: STDIO_MAX_BUFFER,
+});
+transport.onerror = (error) => {
+  process.stderr.write(`elyshield-mcp: transport error: ${error.message}\n`);
+};
 await server.connect(transport);

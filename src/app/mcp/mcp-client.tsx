@@ -15,37 +15,43 @@ import { cn } from '@/lib/utils';
 const TOOLS: { name: string; desc: string; inputs: string; outputs: string }[] = [
   {
     name: 'elyshield_encrypt_file',
-    desc: 'Encrypt bytes under hybrid ML-KEM-768 + X25519 and sign the envelope with ML-DSA-65 (ElyShield .elyshield container). Sign with a keyfile, a wallet signature, or a fresh ephemeral identity.',
-    inputs: 'data_base64, filename, keyfile_json?, passphrase?, signature_hex?, signature_hex_repeat?, address?',
-    outputs: 'container_b64url',
+    desc: 'Encrypt bytes under hybrid ML-KEM-768 + X25519 and sign the envelope with ML-DSA-65 (ElyShield .elyshield container). Pass recipient_public_key to seal for someone else instead of yourself.',
+    inputs: 'data_base64, filename, recipient_public_key?, keyfile_json?, passphrase?, signature_hex?, signature_hex_repeat?, address?',
+    outputs: 'container_b64url, container_bytes, plaintext_bytes, signer_public_key, signer_kind, recipient_public_key, sealed_for_someone_else',
   },
   {
     name: 'elyshield_decrypt_file',
-    desc: 'Decrypt an ElyShield .elyshield container (base64url). Verifies the ML-DSA-65 signature and returns the original file bytes and filename.',
-    inputs: 'container_b64url, keyfile_json?, passphrase?, signature_hex?, signature_hex_repeat?, address?',
-    outputs: 'filename, original_size, data_b64',
+    desc: 'Decrypt an ElyShield .elyshield container (base64url). Verifies the ML-DSA-65 signature before touching the ciphertext, then returns the original bytes and filename. Pass signer_public_key when the envelope was sealed to you by someone else.',
+    inputs: 'container_b64url, signer_public_key?, keyfile_json?, passphrase?, signature_hex?, signature_hex_repeat?, address?',
+    outputs: 'filename, original_size, data_b64, signer_public_key, verified_signer',
   },
   {
     name: 'elyshield_send_message',
-    desc: 'Wrap a short plaintext (max 64KB) into a shareable encrypted ElyShield message URL. The ciphertext lives in the URL #fragment. With an ephemeral sender the secret key is embedded so the recipient can decrypt without setup.',
-    inputs: 'text, keyfile_json?, passphrase?, signature_hex?, signature_hex_repeat?, address?',
-    outputs: 'url, embed_secret_key',
+    desc: 'Wrap a short plaintext (max 64KB) into a shareable encrypted ElyShield message URL. The ciphertext lives in the URL #fragment. Link-only by default; pass recipient_public_key to seal to one person, with no secret in the URL.',
+    inputs: 'text, recipient_public_key?, keyfile_json?, passphrase?, signature_hex?, signature_hex_repeat?, address?',
+    outputs: 'url, embed_secret_key, mode, signer_public_key, recipient_public_key',
   },
   {
     name: 'elyshield_decrypt_message',
     desc: 'Read an ElyShield encrypted message URL (like the /m page does). Returns the plaintext and the signer key that sealed it.',
     inputs: 'url, keyfile_json?, passphrase?, signature_hex?, signature_hex_repeat?, address?',
-    outputs: 'text, signer_mlkem, signer_x25519, signer_mldsa',
+    outputs: 'text, mode, signer_public_key',
+  },
+  {
+    name: 'elyshield_public_key',
+    desc: 'Return the shareable public key of a key source — what the app calls "Copy my public key". Others pass it back as recipient_public_key so they can seal files and messages to you. Only public material is returned.',
+    inputs: 'keyfile_json?, passphrase?, signature_hex?, signature_hex_repeat?, address?',
+    outputs: 'public_key, kind, address, note',
   },
   {
     name: 'elyshield_verify_seal',
-    desc: 'Parse the metadata fields an ElyShield Quantum Seal PNG carries (unsigned) and, given an envelope, compare its sha256 against file_hash.',
-    inputs: 'seal_metadata_json, envelope_sha256?',
-    outputs: 'fields, hash_matches_envelope',
+    desc: 'Read an ElyShield Quantum Seal PNG and, given the envelope, check that its sha256 matches the seal file_hash. The Seal is unsigned: a match only means the seal describes that envelope, not who made it.',
+    inputs: 'seal_png_base64?, seal_metadata_json?, envelope_b64?, envelope_sha256?',
+    outputs: 'is_seal, read_from, fields, envelope_sha256, hash_matches_envelope, seal_signed, proves, does_not_prove',
   },
   {
     name: 'elyshield_sign_x402',
-    desc: 'Sign an x402 payment payload with ML-DSA-65 under context elyshield-v1-x402. Returns the signature (base64url) the server can verify with the provided public key.',
+    desc: 'Sign an x402 payment payload with ML-DSA-65 under context elyshield-v1-x402. Returns the signature (base64url) and the ML-DSA public key, self-checked against the matching verify.',
     inputs: 'payload_base64, keyfile_json?, passphrase?, signature_hex?, signature_hex_repeat?, address?',
     outputs: 'signature_b64url, public_key_mldsa_b64url, verified',
   },
@@ -55,13 +61,14 @@ const TOOLS: { name: string; desc: string; inputs: string; outputs: string }[] =
  * Mirrors the published package. These drifted once already — the page announced
  * elyshield-mcp@0.1.0 with a Node 20 floor while the registry had elyshield-mcp
  * and a Node 18 floor — so keep this in step with packages/mcp/package.json.
+ * `scripts/mcp-contract-test.mjs` fails if this list and tools/list disagree.
  */
 const META = [
   ['PACKAGE', 'elyshield-mcp'],
-  ['VERSION', '0.1.4'],
+  ['VERSION', '0.2.0'],
   ['TRANSPORT', 'stdio'],
   ['RUNTIME', 'Node.js 18+'],
-  ['TOOLS', '6'],
+  ['TOOLS', '7'],
   ['LICENSE', 'MIT'],
 ];
 

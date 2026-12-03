@@ -45,8 +45,34 @@ No install step, no global package, no account.
 | `elyshield_decrypt_file` | Verify the signature, then open the container |
 | `elyshield_send_message` | Wrap short plaintext into a shareable encrypted URL |
 | `elyshield_decrypt_message` | Read an ElyShield message URL |
-| `elyshield_verify_seal` | Check the metadata fields a Quantum Seal PNG carries |
+| `elyshield_public_key` | Return the shareable public key of a key source |
+| `elyshield_verify_seal` | Check a Quantum Seal PNG against an envelope's sha256 |
 | `elyshield_sign_x402` | Sign an x402 payment payload with ML-DSA-65 |
+
+Every tool declares annotations (`readOnlyHint` on the four that only read), so a
+host can auto-approve inspection and still prompt before a decrypt.
+
+### Sending to someone else
+
+Two fields turn the tools from single-user into a two-party flow:
+
+- `recipient_public_key` on `elyshield_encrypt_file` and `elyshield_send_message`
+  seals for that key instead of your own. Get one from `elyshield_public_key`.
+- `signer_public_key` on `elyshield_decrypt_file` says whose signature to expect.
+  Without it, an envelope sealed by someone else is correctly rejected — the
+  server verifies against *your* key by default, which is the safe default.
+
+A message URL has two modes. With no recipient it is link-only: the ephemeral
+secret rides in the fragment, so whoever holds the link can read it. With a
+recipient it is recipient-only: no secret in the URL, and only their key opens it.
+
+### Limits
+
+| Field | Limit | Why |
+|---|---|---|
+| `data_base64` | 16 MB decoded | One call cannot exhaust the host process |
+| `text` | 64 KB | The ciphertext has to fit in a URL fragment |
+| `filename` | 255 chars | Stored inside the envelope, not in a filesystem |
 
 ---
 
@@ -72,7 +98,8 @@ generating a passphrase-protected key file.
 
 **Without a keyfile:** encrypting still works, but decrypting returns
 `SIGNATURE_FAILED`. That is expected, not a bug. There is no private key to open
-the container with.
+the container with. Call `elyshield_public_key` with no key source and it says so,
+rather than handing you a public key whose secret is already gone.
 
 ### Two key sources
 

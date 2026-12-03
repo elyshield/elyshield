@@ -202,15 +202,18 @@ printf '%s\n' \
 Output yang diharapkan:
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"elyshield-mcp","version":"0.1.0"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"elyshield-mcp","version":"0.1.4"}}}
 {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"elyshield_encrypt_file",...}]}}
 ```
+
+Kalau `tools/list` balikin 7 tool, server hidup. Kalau cuma 1, schema-nya
+invalid dan client-nya nolak sisanya — jalankan `npm run mcp:contract`.
 
 ---
 
 ## BAGIAN 4 — PAKAI
 
-### 6 tool yang tersedia
+### 7 tool yang tersedia
 
 | Tool | Butuh private key? | Fungsi |
 |---|---|---|
@@ -218,8 +221,28 @@ Output yang diharapkan:
 | `elyshield_decrypt_file` | ✓ **ya** | Buka segel (verifikasi dulu, baru buka) |
 | `elyshield_send_message` | ✗ tidak | Bikin URL pesan terenkripsi |
 | `elyshield_decrypt_message` | ✓ **ya** | Baca URL pesan |
-| `elyshield_verify_seal` | ✗ tidak | Cek metadata Quantum Seal PNG |
+| `elyshield_public_key` | ✓ **ya** | Ambil public key buat dibagiin |
+| `elyshield_verify_seal` | ✗ tidak | Cek Quantum Seal PNG vs sha256 envelope |
 | `elyshield_sign_x402` | ✓ **ya** | Tanda tangan payload x402 |
+
+### Kirim ke orang lain
+
+Dua field yang bikin ini jalan dua arah:
+
+- `recipient_public_key` di `encrypt_file` / `send_message` — segel buat orang
+  itu, bukan buat diri sendiri. Ambil dari `elyshield_public_key`.
+- `signer_public_key` di `decrypt_file` — bilang tanda tangan siapa yang
+  diharapkan. Tanpa ini, envelope dari orang lain ditolak (verifikasi pakai
+  kunci lo sendiri, dan itu memang default yang aman).
+
+URL pesan ada dua mode. Tanpa recipient = link-only: secret ephemeral ikut di
+fragment, siapa pun yang pegang link bisa baca. Dengan recipient =
+recipient-only: gak ada secret di URL, cuma kunci dia yang bisa buka.
+
+### Batas ukuran
+
+File 16 MB (setelah decode), pesan 64 KB, filename 255 karakter. Lewat batas =
+error yang nyebut angkanya, bukan dipotong diam-diam.
 
 ### Bikin keyfile dulu
 

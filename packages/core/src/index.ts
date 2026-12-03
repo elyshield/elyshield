@@ -19,9 +19,5 @@ export { buildHeaderAad, encode, decode } from './codec.js';
 export { wrapKeyfile, unwrapKeyfile } from './keyfile.js';
 export { encryptFile, decryptFile } from './file.js';
 export { buildMessageUrl, parseMessageUrl, encodePublicKey, parsePublicKey } from './message-url.js';
-export {
-  identityFromWalletSignature,
-  ephemeralIdentity,
-  signX402,
-  verifyX402,
-} from './identity.js';
+export { identityFromWalletSignature, ephemeralIdentity, signX402, verifyX402 } from './identity.js';
+export { isPng, sha256Hex, readSealMetadata, SEAL_FIELDS } from './seal.js';

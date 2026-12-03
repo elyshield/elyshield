@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
-const PKG = process.env.ELYSHIELD_MCP_PKG ?? 'elyshield-mcp@0.1.4';
+const PKG = process.env.ELYSHIELD_MCP_PKG ?? 'elyshield-mcp@0.2.0';
 const PASS_A = 'published-package-test-A-2026';
 const PASS_B = 'published-package-test-B-2026';
 
@@ -82,8 +82,8 @@ try {
     `${init?.serverInfo?.name}@${init?.serverInfo?.version}`);
 
   const tools = (await rpc.call('tools/list', {})).tools.map((t) => t.name);
-  check('exposes 6 elyshield_* tools',
-    tools.length === 6 && tools.every((n) => n.startsWith('elyshield_')), `${tools.length} tools`);
+  check('exposes 7 elyshield_* tools',
+    tools.length === 7 && tools.every((n) => n.startsWith('elyshield_')), `${tools.length} tools`);
 
   // Keyfiles come from core, resolved relative to this script — no absolute path.
   const core = await import(

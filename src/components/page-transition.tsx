@@ -1,7 +1,6 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
 
 /**
  * Page enter transition.
@@ -20,28 +19,21 @@ import { useEffect, useRef, useState } from 'react';
  *
  * What the user perceives is the part that matters — the new page settles in
  * instead of appearing fully formed. 180ms, 6px, one element, no layout work.
+ *
+ * No state and no effect: `key={pathname}` is the whole mechanism. A new key
+ * remounts the wrapper, and a CSS animation runs on mount, so the animation
+ * restarts exactly when the route changes. The earlier version mirrored the
+ * pathname into state from an effect, which rendered the new page twice — once
+ * with the stale key, once with the fresh one — and the second render is what
+ * `react-hooks/set-state-in-effect` warns about. Deriving the key from the prop
+ * removes the extra pass entirely.
  */
 export function PageTransition({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [key, setKey] = useState(pathname);
-  const first = useRef(true);
-
-  useEffect(() => {
-    if (first.current) {
-      // No animation on the very first paint — the page did not "arrive", the
-      // user opened it.
-      first.current = false;
-      return;
-    }
-    setKey(pathname);
-  }, [pathname]);
 
   return (
     <div
-      // Remounting on the pathname restarts the CSS animation. A class toggle
-      // would need a frame of delay to re-trigger; a new element cannot be
-      // skipped.
-      key={key}
+      key={pathname}
       className="motion-safe:animate-[as-page-enter_180ms_cubic-bezier(0.22,1,0.36,1)_both]"
     >
       {children}

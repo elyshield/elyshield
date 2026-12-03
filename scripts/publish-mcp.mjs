@@ -108,14 +108,61 @@ try {
   const tools = lines.find((l) => l?.id === 2);
   if (!init) fail('the server did not answer initialize.');
   ok(`initialize ok — ${init.result.serverInfo.name} ${init.result.serverInfo.version}`);
-  const n = tools?.result?.tools?.length ?? 0;
-  if (n === 0) fail('tools/list returned nothing.');
-  ok(`tools/list returned ${n} tools`);
+  const list = tools?.result?.tools ?? [];
+  if (list.length === 0) fail('tools/list returned nothing.');
+  ok(`tools/list returned ${list.length} tools`);
+
+  // A count alone let a broken release through: every inputSchema was invalid
+  // JSON Schema and the only check was "more than zero tools". Validate the shape
+  // a client actually parses, which is what scripts/mcp-contract-test.mjs does in
+  // full — this is the cheap version of it, run at publish time.
+  const JSON_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'object', 'array', 'null']);
+  const problems = [];
+  for (const t of list) {
+    if (!t.annotations) problems.push(`${t.name}: no annotations`);
+    const walk = (s, where) => {
+      if (!s || typeof s !== 'object') return;
+      if ('def' in s) problems.push(`${where}: zod "def" leaked`);
+      if (s.type && !JSON_TYPES.has(s.type)) problems.push(`${where}: type "${s.type}" is not JSON Schema`);
+      for (const [k, v] of Object.entries(s.properties ?? {})) walk(v, `${where}.${k}`);
+      for (const key of ['items', 'additionalProperties']) if (s[key] && typeof s[key] === 'object') walk(s[key], `${where}.${key}`);
+      for (const key of ['anyOf', 'oneOf', 'allOf']) if (Array.isArray(s[key])) s[key].forEach((x, i) => walk(x, `${where}.${key}[${i}]`));
+    };
+    walk(t.inputSchema, t.name);
+    if (!t.inputSchema || t.inputSchema.type !== 'object') problems.push(`${t.name}: inputSchema is not an object schema`);
+  }
+  if (problems.length) fail(`tool schemas are malformed:\n    ${problems.slice(0, 8).join('\n    ')}`);
+  ok('every advertised inputSchema is valid JSON Schema');
 } catch (e) {
   fail(`the built server did not run:\n${e.message}`);
 }
 
-console.log('\n=== 6. tarball contents ===');
+console.log('\n=== 6. the packed tarball installs and runs ===');
+// Publishing is irreversible for a version number, so the thing that gets
+// uploaded is installed and exercised here rather than trusted from `dist`.
+try {
+  const tgz = execSync('npm pack --json', { cwd: pkgDir, stdio: 'pipe' }).toString();
+  const file = JSON.parse(tgz)[0].filename;
+  const stage = '/tmp/elyshield-pack-check';
+  execSync(`rm -rf ${stage} && mkdir -p ${stage} && cd ${stage} && npm init -y >/dev/null 2>&1`, { shell: '/bin/bash', stdio: 'pipe' });
+  execSync(`cd ${stage} && npm install ${join(pkgDir, file)} --no-audit --no-fund`, { shell: '/bin/bash', stdio: 'pipe' });
+  const out = execSync(
+    `printf '%s\\n' ` +
+    `'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"packed","version":"1"}}}' ` +
+    `'{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' ` +
+    `| timeout 30 node ${stage}/node_modules/elyshield-mcp/dist/server.js`,
+    { shell: '/bin/bash', stdio: 'pipe' },
+  ).toString();
+  const listed = out.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } })
+    .find((l) => l?.id === 2)?.result?.tools ?? [];
+  if (listed.length !== list.length) fail(`the packed tarball advertises ${listed.length} tools, the source build ${list.length}.`);
+  ok(`packed tarball installs and advertises ${listed.length} tools`);
+  execSync(`rm -f ${join(pkgDir, file)}`, { stdio: 'pipe' });
+} catch (e) {
+  fail(`the packed tarball did not run:\n${e.message}`);
+}
+
+console.log('\n=== 7. tarball contents ===');
 const packOut = execSync('npm pack --dry-run --json', { cwd: pkgDir, stdio: 'pipe' }).toString();
 const info = JSON.parse(packOut)[0];
 const names = info.files.map((f) => f.path);
@@ -133,7 +180,7 @@ if (!doPublish) {
   process.exit(0);
 }
 
-console.log('\n=== 7. publish ===');
+console.log('\n=== 8. publish ===');
 const tagArg = tag ? ` --tag ${tag}` : '';
 run(`npm publish --access public${tagArg}`, { cwd: pkgDir });
 

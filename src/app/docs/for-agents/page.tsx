@@ -3,15 +3,16 @@ import { DocsLayout, DocTitle, DocH2, DocP } from '@/components/layout-docs';
 
 export const metadata: Metadata = {
   title: 'For Agents · ElyShield Docs',
-  description: 'The ElyShield MCP server: install, configure, and use the six post-quantum tools.',
+  description: 'The ElyShield MCP server: install, configure, and use the seven post-quantum tools.',
 };
 
 const TOOLS: [string, string][] = [
-  ['elyshield_encrypt_file', 'Encrypt bytes into a hybrid ML-KEM-768 + X25519 envelope, signed with ML-DSA-65.'],
-  ['elyshield_decrypt_file', 'Decrypt a .elyshield container with a keyfile or wallet signature.'],
-  ['elyshield_send_message', 'Wrap text (max 64KB) in a shareable encrypted URL; the key rides in the fragment.'],
+  ['elyshield_encrypt_file', 'Encrypt bytes into a hybrid ML-KEM-768 + X25519 envelope, signed with ML-DSA-65. Pass recipient_public_key to seal for someone else.'],
+  ['elyshield_decrypt_file', 'Decrypt a .elyshield container with a keyfile or wallet signature. Pass signer_public_key to accept an envelope sealed by someone else.'],
+  ['elyshield_send_message', 'Wrap text (max 64KB) in a shareable encrypted URL. Link-only by default; pass recipient_public_key for recipient-only.'],
   ['elyshield_decrypt_message', 'Recover plaintext + signer key from an ElyShield message URL.'],
-  ['elyshield_verify_seal', 'Parse a Quantum Seal metadata blob and compare sha256 against file_hash.'],
+  ['elyshield_public_key', 'Return the shareable public key of a key source, so others can seal to you.'],
+  ['elyshield_verify_seal', 'Read a Quantum Seal PNG and compare its file_hash against an envelope\'s sha256. The Seal itself is unsigned.'],
   ['elyshield_sign_x402', 'Sign an x402 payload with ML-DSA-65 under context elyshield-v1-x402.'],
 ];
 
@@ -22,7 +23,7 @@ export default function ForAgentsPage() {
       <DocP>
         The same crypto core as the web app, exposed as a Model Context Protocol server over stdio.
         Everything runs locally — no network calls, no telemetry. The package is{' '}
-        <span className="font-mono text-[13px] text-brand-gold">elyshield-mcp</span> (v0.1.4).
+        <span className="font-mono text-[13px] text-brand-gold">elyshield-mcp</span> (v0.2.0).
       </DocP>
 
       <DocH2>Install</DocH2>
@@ -71,6 +72,24 @@ export default function ForAgentsPage() {
         <span className="font-mono text-[13px] text-[#c7cdd8]">elyshield-v1-x402</span>, plus the signing
         public key (<span className="font-mono text-[13px] text-[#c7cdd8]">public_key_mldsa_b64url</span>) and a
         self-check flag, so a verifier can confirm which key signed.
+      </DocP>
+
+      <DocH2>Two-party flow</DocH2>
+      <DocP>
+        <span className="font-mono text-[13px] text-[#c7cdd8]">elyshield_public_key</span> turns a key source into a
+        shareable public key — the same string the app&apos;s &quot;Copy my public key&quot; gives. Send it to the
+        other side, and they pass it as{' '}
+        <span className="font-mono text-[13px] text-[#c7cdd8]">recipient_public_key</span> when sealing a file or a
+        message. To open an envelope somebody else sealed for you, pass their{' '}
+        <span className="font-mono text-[13px] text-[#c7cdd8]">signer_public_key</span> to{' '}
+        <span className="font-mono text-[13px] text-[#c7cdd8]">elyshield_decrypt_file</span>: it tells the verifier
+        whose signature to expect, and the signature is still checked before the ciphertext is touched.
+      </DocP>
+
+      <DocH2>Limits</DocH2>
+      <DocP>
+        Files cap at 16 MB decoded, messages at 64 KB, filenames at 255 characters. Requests over the limit are
+        refused with an error naming the size — not truncated, and not allowed to exhaust the host process.
       </DocP>
     </DocsLayout>
   );
